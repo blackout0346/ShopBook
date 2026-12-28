@@ -1,0 +1,121 @@
+﻿using System.Security.Claims;
+using AgainExamShopBook.Dtos.Cart;
+using AgainExamShopBook.Interface;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
+
+namespace AgainExamShopBook.Controller;
+
+[Route("api/Cart")]
+[ApiController]
+[Authorize]
+[EnableRateLimiting("sliding_window")]
+public class CartController : ControllerBase
+{
+    public readonly ICartService _cartService;
+
+    public CartController(ICartService cartService)
+    {
+        _cartService = cartService;
+    }
+
+    [HttpPost("AddCart")]
+    [ProducesResponseType(200)]
+    [ProducesResponseType(400)]
+    public async Task<ActionResult> AddCart([FromBody] CartRequest request)
+    {
+        if (!ModelState.IsValid)
+        {
+            return BadRequest(ModelState);
+        }
+
+        try
+        {
+            var userId = GetUserId();
+            var result =await _cartService.AddItemAsync(userId, request);
+            return Ok(result);
+        }
+        catch (Exception ex)
+        {
+            return BadRequest(ex.Message);
+        }
+        
+    }
+
+    [HttpGet("GetCart")]
+    [ProducesResponseType(200)]
+    public async Task<ActionResult> GetCartByUserId()
+    {
+        if (!ModelState.IsValid)
+        {
+            return BadRequest(ModelState);
+        }
+
+        try
+        {
+            var userId = GetUserId();
+            var result = await _cartService.GetCartByUserIdAsync(userId);
+            return result == null ? NotFound() : Ok(result);
+        }
+        catch (Exception ex)
+        {
+            return BadRequest(ex.Message);
+        }
+    }
+
+    [HttpDelete("cartitems/{bookId:int}")]
+    [ProducesResponseType(200)]
+    [ProducesResponseType(400)]
+    public async Task<ActionResult> DeleteCart([FromRoute] int bookId)
+    {
+        try
+        {
+            var userId = GetUserId();
+            var result = await _cartService.RemoveItemAsync(userId, bookId);
+            return Ok(result);
+        }
+        catch (Exception ex)
+        {
+            return BadRequest(ex.Message);
+        }
+    }
+
+    [HttpDelete("clearCart")]
+    [ProducesResponseType(200)]
+    [ProducesResponseType(400)]
+    public async Task<ActionResult> ClearCart()
+    {
+        if (!ModelState.IsValid)
+        {
+            return BadRequest(ModelState);
+        }
+
+        try
+        {
+            var userId = GetUserId();
+            await _cartService.ClearCartAsync(userId);
+            return NoContent();
+        }
+        catch (Exception ex)
+        {
+            return BadRequest(ex.Message);
+        }
+    }
+
+
+   
+    private int GetUserId()
+    {
+        var idClaim = User.FindFirst(ClaimTypes.NameIdentifier)?.Value
+                      ?? User.FindFirst("sub")?.Value
+                      ?? User.FindFirst("id")?.Value;
+
+        if (string.IsNullOrEmpty(idClaim) || !int.TryParse(idClaim, out var userId))
+        {
+            throw new UnauthorizedAccessException("Идентификатор пользователя не найден в токене.");
+        }
+
+        return userId;
+    }
+}
